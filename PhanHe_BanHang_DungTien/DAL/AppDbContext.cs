@@ -15,7 +15,7 @@ namespace QuanLyBanHang.DAL
             if (!optionsBuilder.IsConfigured)
             {
                 optionsBuilder.UseSqlServer(
-                    @"Server=(localdb)\ProjectModels;Database=QuanLyBanHang;Trusted_Connection=True;TrustServerCertificate=True;");
+                    @"Server=(localdb)\ProjectModels;Database=KhoHang;Trusted_Connection=True;TrustServerCertificate=True;");
             }
         }
 
