@@ -9,13 +9,13 @@ namespace QuanLyBanHang.DAL
         public DbSet<KhachHang> KhachHangs { get; set; }
         public DbSet<HoaDon> HoaDons { get; set; }
         public DbSet<ChiTietHoaDon> ChiTietHoaDons { get; set; }
-
+        public DbSet<TaiKhoan> TaiKhoans { get; set; }
         protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
         {
             if (!optionsBuilder.IsConfigured)
             {
                 optionsBuilder.UseSqlServer(
-                    @"Server=(localdb)\ProjectModels;Database=KhoHang;Trusted_Connection=True;TrustServerCertificate=True;");
+                    @"Server=NGUYENTUAN\MSSQLSERVER01;Database=KhoHang;Trusted_Connection=True;TrustServerCertificate=True;");
             }
         }
 

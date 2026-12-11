@@ -1,9 +1,12 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.Linq;
 using System.Windows.Forms;
 using QuanLyBanHang.BLL;
+using QuanLyBanHang.DTO;
 
 namespace QuanLyBanHang.GUI   // nếu các form khác của nhóm dùng namespace khác, sửa cho giống
 {
@@ -21,6 +24,8 @@ namespace QuanLyBanHang.GUI   // nếu các form khác của nhóm dùng namespa
         private DateTimePicker dtpTuNgay = null!;
         private DateTimePicker dtpDenNgay = null!;
         private NumericUpDown nudTop = null!;
+        private ComboBox cboKieu = null!;
+        private BieuDoCot bieuDo = null!;
         private Button btnThongKe = null!;
 
         // 4 thẻ KPI
@@ -48,7 +53,7 @@ namespace QuanLyBanHang.GUI   // nếu các form khác của nhóm dùng namespa
         private void InitializeUI()
         {
             Text = "Thống kê doanh thu & tồn kho";
-            Size = new Size(1000, 680);
+            Size = new Size(1050, 720);
             MinimumSize = new Size(850, 550);
             StartPosition = FormStartPosition.CenterScreen;
             Font = new Font("Segoe UI", 10F);
@@ -65,7 +70,7 @@ namespace QuanLyBanHang.GUI   // nếu các form khác của nhóm dùng namespa
             layout.Controls.Add(TaoKhuKpi(), 0, 1);
             layout.Controls.Add(TaoCacTab(), 0, 2);
 
-            AcceptButton = btnThongKe; 
+            AcceptButton = btnThongKe; // nhấn Enter = bấm nút Thống kê
         }
 
         private Control TaoThanhLoc()
@@ -87,6 +92,10 @@ namespace QuanLyBanHang.GUI   // nếu các form khác của nhóm dùng namespa
                 Value = DateTime.Today
             };
             nudTop = new NumericUpDown { Minimum = 1, Maximum = 50, Value = 5, Width = 60 };
+            cboKieu = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 110 };
+            cboKieu.Items.AddRange(new object[] { "Theo ngày", "Theo tháng", "Theo năm" });
+            cboKieu.SelectedIndex = 0;
+            cboKieu.SelectedIndexChanged += (s, e) => ThongKeTatCa();
             btnThongKe = new Button { Text = "Thống kê", Width = 110, Height = 30, Margin = new Padding(15, 0, 0, 0) };
             btnThongKe.Click += BtnThongKe_Click;
 
@@ -94,6 +103,8 @@ namespace QuanLyBanHang.GUI   // nếu các form khác của nhóm dùng namespa
             flow.Controls.Add(dtpTuNgay);
             flow.Controls.Add(TaoNhan("Đến ngày:", 80));
             flow.Controls.Add(dtpDenNgay);
+            flow.Controls.Add(TaoNhan("Xem theo:", 75));
+            flow.Controls.Add(cboKieu);
             flow.Controls.Add(TaoNhan("Top SP:", 65));
             flow.Controls.Add(nudTop);
             flow.Controls.Add(btnThongKe);
@@ -166,8 +177,10 @@ namespace QuanLyBanHang.GUI   // nếu các form khác của nhóm dùng namespa
                 TextAlign = ContentAlignment.MiddleLeft,
                 Padding = new Padding(6, 0, 0, 0)
             };
-            tabDoanhThu.Controls.Add(dgvDoanhThu);
-            tabDoanhThu.Controls.Add(lblTongKy);
+            bieuDo = new BieuDoCot { Dock = DockStyle.Top, Height = 240 };
+            tabDoanhThu.Controls.Add(dgvDoanhThu);   // control Fill thêm trước
+            tabDoanhThu.Controls.Add(bieuDo);        // rồi control Top
+            tabDoanhThu.Controls.Add(lblTongKy);     // rồi control Bottom
 
             // Tab 2: Top sản phẩm bán chạy
             var tabTop = new TabPage("Top sản phẩm bán chạy");
@@ -260,12 +273,21 @@ namespace QuanLyBanHang.GUI   // nếu các form khác của nhóm dùng namespa
 
         private void TaiDoanhThu()
         {
-            var ds = _service.DoanhThuTheoNgay(dtpTuNgay.Value, dtpDenNgay.Value);
+            var kieu = (KieuThongKe)Math.Max(0, cboKieu.SelectedIndex);
+            string tenKy = kieu == KieuThongKe.Thang ? "Tháng" : kieu == KieuThongKe.Nam ? "Năm" : "Ngày";
+
+            var ds = _service.DoanhThuTheoKy(dtpTuNgay.Value, dtpDenNgay.Value, kieu);
             dgvDoanhThu.DataSource = ds;
 
-            DatCot(dgvDoanhThu, "Ngay", "Ngày", "dd/MM/yyyy");
+            DatCot(dgvDoanhThu, "Nhan", tenKy);
             DatCot(dgvDoanhThu, "SoHoaDon", "Số hóa đơn", "N0");
             DatCot(dgvDoanhThu, "DoanhThu", "Doanh thu (đ)", "N0");
+            if (dgvDoanhThu.Columns["MocThoiGian"] != null)
+                dgvDoanhThu.Columns["MocThoiGian"].Visible = false;   // cột chỉ dùng để sắp xếp
+
+            // Vẽ biểu đồ cột từ cùng dữ liệu
+            bieuDo.DatDuLieu(ds.Select(x => (x.Nhan, x.DoanhThu)).ToList(),
+                             $"Doanh thu theo {tenKy.ToLower()} (đ)");
 
             lblTongKy.Text = $"Tổng doanh thu trong kỳ: {ds.Sum(x => x.DoanhThu).ToString("N0", VN)} đ" +
                              $"   |   Số hóa đơn: {ds.Sum(x => x.SoHoaDon).ToString("N0", VN)}";
@@ -316,6 +338,113 @@ namespace QuanLyBanHang.GUI   // nếu các form khác của nhóm dùng namespa
                 if (dinhDang == "N0")
                     cot.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
             }
+        }
+    }
+    /// <summary>
+    /// Biểu đồ cột tự vẽ bằng GDI+ (không cần cài thêm thư viện nào).
+    /// Dùng: bieuDo.DatDuLieu(danhSach, "Tiêu đề").
+    /// </summary>
+    public class BieuDoCot : Control
+    {
+        private static readonly CultureInfo VN = new("vi-VN");
+        private List<(string Nhan, decimal GiaTri)> _du = new();
+        private string _tieuDe = "";
+
+        public BieuDoCot()
+        {
+            DoubleBuffered = true;
+            ResizeRedraw = true;
+            BackColor = Color.White;
+        }
+
+        public void DatDuLieu(List<(string Nhan, decimal GiaTri)> ds, string tieuDe)
+        {
+            _du = ds;
+            _tieuDe = tieuDe;
+            Invalidate();
+        }
+
+        // 1.250.000 -> "1,3 tr", 45.000 -> "45 k"
+        private static string RutGon(decimal v)
+        {
+            if (v >= 1_000_000m) return (v / 1_000_000m).ToString("0.#", VN) + " tr";
+            if (v >= 1_000m) return (v / 1_000m).ToString("0.#", VN) + " k";
+            return v.ToString("N0", VN);
+        }
+
+        // Làm tròn trục Y lên một mốc "đẹp" (1, 2, 2.5, 5, 10 x lũy thừa của 10)
+        private static decimal MocDep(decimal max)
+        {
+            double m = (double)max;
+            double luyThua = Math.Pow(10, Math.Floor(Math.Log10(m)));
+            double[] buoc = { 1, 2, 2.5, 5, 10 };
+            foreach (var b in buoc)
+                if (b * luyThua >= m) return (decimal)(b * luyThua);
+            return (decimal)(10 * luyThua);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+
+            using var fTieuDe = new Font("Segoe UI", 10F, FontStyle.Bold);
+            using var fNho = new Font("Segoe UI", 8.5F);
+            g.DrawString(_tieuDe, fTieuDe, Brushes.Black, 8, 4);
+
+            if (_du.Count == 0)
+            {
+                const string tb = "Không có dữ liệu trong khoảng đã chọn";
+                var kt = g.MeasureString(tb, Font);
+                g.DrawString(tb, Font, Brushes.Gray, (Width - kt.Width) / 2, (Height - kt.Height) / 2);
+                return;
+            }
+
+            int trai = 62, phai = 16, tren = 34, duoi = 30;
+            var vung = new Rectangle(trai, tren, Width - trai - phai, Height - tren - duoi);
+            if (vung.Width <= 0 || vung.Height <= 0) return;
+
+            decimal max = _du.Max(x => x.GiaTri);
+            decimal maxY = max > 0 ? MocDep(max) : 1;
+
+            // Lưới ngang + nhãn trục Y
+            using var penLuoi = new Pen(Color.Gainsboro);
+            var canPhai = new StringFormat { Alignment = StringAlignment.Far, LineAlignment = StringAlignment.Center };
+            for (int i = 0; i <= 4; i++)
+            {
+                float y = vung.Bottom - vung.Height * i / 4f;
+                g.DrawLine(penLuoi, vung.Left, y, vung.Right, y);
+                g.DrawString(RutGon(maxY * i / 4), fNho, Brushes.DimGray,
+                             new RectangleF(0, y - 9, trai - 6, 18), canPhai);
+            }
+
+            // Các cột
+            float slot = vung.Width / (float)_du.Count;
+            float rong = Math.Min(slot * 0.6f, 70f);
+            float nhanRong = _du.Max(x => g.MeasureString(x.Nhan, fNho).Width) + 8;
+            int buocNhan = Math.Max(1, (int)Math.Ceiling(nhanRong / slot));   // bớt nhãn khi quá dày
+
+            using var brushCot = new SolidBrush(Color.FromArgb(0, 102, 204));
+            var giua = new StringFormat { Alignment = StringAlignment.Center };
+
+            for (int i = 0; i < _du.Count; i++)
+            {
+                float x = vung.Left + slot * i + (slot - rong) / 2;
+                float cao = (float)(_du[i].GiaTri / maxY) * vung.Height;
+                var cot = new RectangleF(x, vung.Bottom - cao, rong, cao);
+                g.FillRectangle(brushCot, cot);
+
+                if (rong >= 28 || _du.Count <= 12)
+                    g.DrawString(RutGon(_du[i].GiaTri), fNho, Brushes.Black,
+                                 new RectangleF(x - 20, cot.Top - 16, rong + 40, 16), giua);
+
+                if (i % buocNhan == 0)
+                    g.DrawString(_du[i].Nhan, fNho, Brushes.DimGray,
+                                 new RectangleF(vung.Left + slot * i - 10, vung.Bottom + 4, slot + 20, 18), giua);
+            }
+
+            g.DrawLine(Pens.Gray, vung.Left, vung.Bottom, vung.Right, vung.Bottom);
         }
     }
 }

@@ -13,7 +13,7 @@ namespace QuanLyBanHang.BLL
     /// </summary>
     public class ThongKeService
     {
-        // TODO: phải khớp CHÍNH XÁC với giá trị cột HoaDon.TrangThai trong database
+
         private const string TT_DA_THANH_TOAN = "Đã thanh toán";
         private const int NGUONG_SAP_HET = 5;
 
@@ -40,6 +40,57 @@ namespace QuanLyBanHang.BLL
                 })
                 .OrderBy(x => x.Ngay)
                 .ToList();
+        }
+
+        /// <summary>
+        /// Doanh thu theo ngày, tháng hoặc năm (dùng cho bảng và biểu đồ).
+        /// Lấy doanh thu từng ngày từ database trước, rồi gom tiếp theo tháng/năm
+        /// bằng LINQ GroupBy trong bộ nhớ (dữ liệu đã được gom nên rất nhẹ).
+        /// </summary>
+        public List<DoanhThuKyDto> DoanhThuTheoKy(DateTime tuNgay, DateTime denNgay, KieuThongKe kieu)
+        {
+            var theoNgay = DoanhThuTheoNgay(tuNgay, denNgay);
+
+            switch (kieu)
+            {
+                case KieuThongKe.Thang:
+                    return theoNgay
+                        .GroupBy(x => new { x.Ngay.Year, x.Ngay.Month })
+                        .Select(g => new DoanhThuKyDto
+                        {
+                            Nhan = $"{g.Key.Month:00}/{g.Key.Year}",
+                            MocThoiGian = new DateTime(g.Key.Year, g.Key.Month, 1),
+                            SoHoaDon = g.Sum(x => x.SoHoaDon),
+                            DoanhThu = g.Sum(x => x.DoanhThu)
+                        })
+                        .OrderBy(x => x.MocThoiGian)
+                        .ToList();
+
+                case KieuThongKe.Nam:
+                    return theoNgay
+                        .GroupBy(x => x.Ngay.Year)
+                        .Select(g => new DoanhThuKyDto
+                        {
+                            Nhan = g.Key.ToString(),
+                            MocThoiGian = new DateTime(g.Key, 1, 1),
+                            SoHoaDon = g.Sum(x => x.SoHoaDon),
+                            DoanhThu = g.Sum(x => x.DoanhThu)
+                        })
+                        .OrderBy(x => x.MocThoiGian)
+                        .ToList();
+
+                default: // theo ngày
+                    return theoNgay
+                        .Select(x => new DoanhThuKyDto
+                        {
+                            Nhan = x.Ngay.ToString("dd/MM/yyyy"),
+                            MocThoiGian = x.Ngay,
+                            SoHoaDon = x.SoHoaDon,
+                            DoanhThu = x.DoanhThu
+                        })
+                        .OrderBy(x => x.MocThoiGian)
+                        .ToList();
+            }
         }
 
         /// <summary>
