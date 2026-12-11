@@ -1,8 +1,10 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Windows.Forms;
 using QuanLyBanHang.BLL;
@@ -27,6 +29,7 @@ namespace QuanLyBanHang.GUI   // nếu các form khác của nhóm dùng namespa
         private ComboBox cboKieu = null!;
         private BieuDoCot bieuDo = null!;
         private Button btnThongKe = null!;
+        private Button btnXuatExcel = null!;
 
         // 4 thẻ KPI
         private Label lblKpiDoanhThu = null!;
@@ -53,7 +56,7 @@ namespace QuanLyBanHang.GUI   // nếu các form khác của nhóm dùng namespa
         private void InitializeUI()
         {
             Text = "Thống kê doanh thu & tồn kho";
-            Size = new Size(1050, 720);
+            Size = new Size(1150, 720);
             MinimumSize = new Size(850, 550);
             StartPosition = FormStartPosition.CenterScreen;
             Font = new Font("Segoe UI", 10F);
@@ -98,6 +101,8 @@ namespace QuanLyBanHang.GUI   // nếu các form khác của nhóm dùng namespa
             cboKieu.SelectedIndexChanged += (s, e) => ThongKeTatCa();
             btnThongKe = new Button { Text = "Thống kê", Width = 110, Height = 30, Margin = new Padding(15, 0, 0, 0) };
             btnThongKe.Click += BtnThongKe_Click;
+            btnXuatExcel = new Button { Text = "Xuất Excel", Width = 110, Height = 30, Margin = new Padding(8, 0, 0, 0) };
+            btnXuatExcel.Click += BtnXuatExcel_Click;
 
             flow.Controls.Add(TaoNhan("Từ ngày:", 70));
             flow.Controls.Add(dtpTuNgay);
@@ -108,6 +113,7 @@ namespace QuanLyBanHang.GUI   // nếu các form khác của nhóm dùng namespa
             flow.Controls.Add(TaoNhan("Top SP:", 65));
             flow.Controls.Add(nudTop);
             flow.Controls.Add(btnThongKe);
+            flow.Controls.Add(btnXuatExcel);
             return flow;
         }
 
@@ -226,6 +232,55 @@ namespace QuanLyBanHang.GUI   // nếu các form khác của nhóm dùng namespa
 
         private void BtnThongKe_Click(object? sender, EventArgs e) => ThongKeTatCa();
 
+        /// <summary>Chọn nơi lưu rồi xuất báo cáo (cùng bộ lọc đang chọn) ra file Excel.</summary>
+        private void BtnXuatExcel_Click(object? sender, EventArgs e)
+        {
+            if (dtpTuNgay.Value.Date > dtpDenNgay.Value.Date)
+            {
+                MessageBox.Show("'Từ ngày' không được lớn hơn 'Đến ngày'.", "Cảnh báo",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            using var hopLuu = new SaveFileDialog
+            {
+                Title = "Lưu báo cáo thống kê",
+                Filter = "Excel Workbook (*.xlsx)|*.xlsx",
+                FileName = $"BaoCaoThongKe_{DateTime.Now:yyyyMMdd_HHmm}.xlsx"
+            };
+            if (hopLuu.ShowDialog() != DialogResult.OK) return;
+
+            try
+            {
+                Cursor = Cursors.WaitCursor;
+                var kieu = (KieuThongKe)Math.Max(0, cboKieu.SelectedIndex);
+                new BaoCaoExcelService().XuatBaoCao(hopLuu.FileName, dtpTuNgay.Value,
+                                                    dtpDenNgay.Value, kieu, (int)nudTop.Value);
+                Cursor = Cursors.Default;
+
+                var moFile = MessageBox.Show("Xuất báo cáo thành công.\nBạn có muốn mở file ngay không?",
+                    "Thành công", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+                if (moFile == DialogResult.Yes)
+                    Process.Start(new ProcessStartInfo(hopLuu.FileName) { UseShellExecute = true });
+            }
+            catch (IOException)
+            {
+                MessageBox.Show("Không ghi được file. Có thể file đang mở trong Excel hoặc chương trình khác.\n" +
+                                "Hãy đóng file đó (hoặc chọn tên khác) rồi thử lại.",
+                    "Lỗi ghi file", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            catch (Exception ex)
+            {
+                string chiTiet = ex.Message + (ex.InnerException != null ? "\n-> " + ex.InnerException.Message : "");
+                MessageBox.Show("Không thể xuất báo cáo.\n\nChi tiết: " + chiTiet,
+                    "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                Cursor = Cursors.Default;
+            }
+        }
+
         /// <summary>Kiểm tra bộ lọc rồi tải lại toàn bộ số liệu.</summary>
         private void ThongKeTatCa()
         {
@@ -249,7 +304,7 @@ namespace QuanLyBanHang.GUI   // nếu các form khác của nhóm dùng namespa
             catch (Exception ex)
             {
                 // Bắt lỗi (ví dụ mất kết nối SQL Server) để ứng dụng không bị crash
-                string chiTiet = ex.InnerException?.Message ?? ex.Message;
+                string chiTiet = ex.Message + (ex.InnerException != null ? "\n-> " + ex.InnerException.Message : "");
                 MessageBox.Show("Không thể tải dữ liệu thống kê.\n\nChi tiết: " + chiTiet,
                     "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
@@ -282,8 +337,9 @@ namespace QuanLyBanHang.GUI   // nếu các form khác của nhóm dùng namespa
             DatCot(dgvDoanhThu, "Nhan", tenKy);
             DatCot(dgvDoanhThu, "SoHoaDon", "Số hóa đơn", "N0");
             DatCot(dgvDoanhThu, "DoanhThu", "Doanh thu (đ)", "N0");
-            if (dgvDoanhThu.Columns["MocThoiGian"] != null)
-                dgvDoanhThu.Columns["MocThoiGian"].Visible = false;   // cột chỉ dùng để sắp xếp
+            var cotMoc = dgvDoanhThu.Columns["MocThoiGian"];
+            if (cotMoc != null)
+                cotMoc.Visible = false;   // cột chỉ dùng để sắp xếp
 
             // Vẽ biểu đồ cột từ cùng dữ liệu
             bieuDo.DatDuLieu(ds.Select(x => (x.Nhan, x.DoanhThu)).ToList(),

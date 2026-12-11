@@ -106,8 +106,6 @@ GO
 -- Chạy bằng: chuột phải database KhoHang -> New Query -> dán -> Execute
 -- LƯU Ý: phần 2 và 3 chỉ nên chạy MỘT LẦN (chạy lại sẽ bị trùng sản phẩm/hóa đơn)
 -- =====================================================================
-USE KhoHang;
-GO
  
 -- ---------------------------------------------------------------------
 -- 1) Thêm cột GiaNhap (an toàn: có rồi thì bỏ qua)
